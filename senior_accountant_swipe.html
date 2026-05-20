@@ -1,0 +1,221 @@
+
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  .scene { display: flex; flex-direction: column; align-items: center; padding: 1.5rem 1rem 1rem; min-height: 580px; }
+  .stack { position: relative; width: 320px; height: 440px; margin-bottom: 1.25rem; }
+  .card {
+    position: absolute; inset: 0;
+    background: var(--color-background-primary);
+    border: 0.5px solid var(--color-border-tertiary);
+    border-radius: 18px;
+    padding: 1.5rem;
+    display: flex; flex-direction: column;
+    cursor: grab;
+    user-select: none;
+    transition: transform .15s ease;
+    will-change: transform;
+  }
+  .card.dragging { cursor: grabbing; transition: none; }
+  .card-behind  { transform: scale(0.95) translateY(12px); z-index: 0; }
+  .card-behind2 { transform: scale(0.90) translateY(24px); z-index: -1; }
+  .card-front   { z-index: 2; }
+  .verdict { position: absolute; top: 22px; font-size: 20px; font-weight: 500; padding: 4px 12px; border-radius: 8px; opacity: 0; transition: opacity .08s; pointer-events: none; }
+  .verdict.yes  { left: 14px;  background: #E1F5EE; color: #085041; border: 2px solid #0F6E56; transform: rotate(-8deg); }
+  .verdict.nope { right: 14px; background: #FAECE7; color: #712B13; border: 2px solid #993C1D; transform: rotate(8deg); }
+  .co-row { display: flex; align-items: center; gap: 10px; margin-bottom: 1rem; }
+  .avatar { width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 500; flex-shrink: 0; background: #EEEDFE; color: #3C3489; }
+  .role-title   { font-size: 16px; font-weight: 500; color: var(--color-text-primary); line-height: 1.3; }
+  .company-name { font-size: 12px; color: var(--color-text-secondary); margin-top: 3px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 1rem; }
+  .chip { font-size: 11px; padding: 3px 9px; border-radius: 20px; background: var(--color-background-secondary); color: var(--color-text-secondary); border: 0.5px solid var(--color-border-tertiary); }
+  .chip-hi { background: #EEEDFE; color: #3C3489; border-color: #AFA9EC; }
+  .vibe { font-size: 13px; color: var(--color-text-primary); line-height: 1.7; flex: 1; font-family: var(--font-serif); }
+  .card-footer { margin-top: auto; padding-top: 12px; border-top: 0.5px solid var(--color-border-tertiary); display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--color-text-secondary); }
+  .dot-green { width: 7px; height: 7px; border-radius: 50%; background: #1D9E75; flex-shrink:0; }
+  .actions { display: flex; gap: 20px; align-items: center; }
+  .btn-action { width: 56px; height: 56px; border-radius: 50%; border: 0.5px solid var(--color-border-tertiary); background: var(--color-background-primary); display: flex; align-items: center; justify-content: center; cursor: pointer; transition: transform .1s, border-color .1s; }
+  .btn-action:hover  { transform: scale(1.08); border-color: var(--color-border-secondary); }
+  .btn-action:active { transform: scale(0.96); }
+  .btn-pass i { color: #D85A30; font-size: 21px; }
+  .btn-like i { color: #0F6E56; font-size: 21px; }
+  .btn-info i { color: var(--color-text-secondary); font-size: 17px; }
+  .counter { font-size: 12px; color: var(--color-text-tertiary); margin-bottom: .75rem; }
+
+  .match-screen { display: none; flex-direction: column; align-items: center; text-align: center; padding: 2rem 1rem; gap: 1rem; }
+  .match-screen.show { display: flex; }
+  .match-icon  { font-size: 44px; color: #0F6E56; }
+  .match-title { font-size: 21px; font-weight: 500; color: var(--color-text-primary); }
+  .match-sub   { font-size: 13px; color: var(--color-text-secondary); line-height: 1.65; max-width: 290px; }
+  .match-card  { background: var(--color-background-secondary); border-radius: var(--border-radius-lg); padding: 1rem 1.25rem; width: 300px; text-align: left; }
+  .match-role  { font-size: 15px; font-weight: 500; color: var(--color-text-primary); }
+  .match-co    { font-size: 12px; color: var(--color-text-secondary); margin-top: 3px; }
+  .btn-apply   { margin-top: .25rem; padding: 10px 28px; border-radius: var(--border-radius-md); font-size: 14px; background: #085041; color: #9FE1CB; border: none; cursor: pointer; }
+  .btn-apply:hover { background: #0F6E56; }
+  .btn-keep    { font-size: 13px; color: var(--color-text-secondary); cursor: pointer; background: none; border: none; text-decoration: underline; margin-top: 2px; }
+  .done-screen { display: none; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 3rem 1rem; gap: .75rem; }
+  .done-screen.show { display: flex; }
+</style>
+
+<h2 class="sr-only">Senior Accountant job cards — swipe right to express interest, left to pass</h2>
+
+<div class="scene" id="main-scene">
+  <p class="counter" id="counter">3 cards · swipe to explore the role</p>
+  <div class="stack" id="stack"></div>
+  <div class="actions">
+    <button class="btn-action btn-pass" onclick="swipe('left')"  aria-label="Pass"><i class="ti ti-x"></i></button>
+    <button class="btn-action btn-info" onclick="sendPrompt('Tell me more about this senior accountant role at X Business Services')" aria-label="Ask more"><i class="ti ti-info-circle"></i></button>
+    <button class="btn-action btn-like" onclick="swipe('right')" aria-label="Interested"><i class="ti ti-heart"></i></button>
+  </div>
+</div>
+
+<div class="match-screen" id="match-screen">
+  <i class="ti ti-heart match-icon"></i>
+  <p class="match-title">Great match!</p>
+  <p class="match-sub">You liked what you saw. X Business Services is actively hiring — take the next step and apply.</p>
+  <div class="match-card">
+    <div class="match-role">Senior Accountant</div>
+    <div class="match-co">X Business Services Outsourcing · South Africa</div>
+  </div>
+  <button class="btn-apply" onclick="sendPrompt('Help me write a cover letter for the Senior Accountant role at X Business Services Outsourcing')">Apply now + write cover letter ↗</button>
+  <button class="btn-keep" onclick="continueCards()">Keep browsing</button>
+</div>
+
+<div class="done-screen" id="done-screen">
+  <i class="ti ti-mood-smile" style="font-size:38px;color:var(--color-text-secondary)"></i>
+  <p style="font-size:15px;font-weight:500;color:var(--color-text-primary)">That's everything for this role</p>
+  <p style="font-size:13px;color:var(--color-text-secondary)">Seen enough to decide?</p>
+  <button onclick="sendPrompt('I want to apply for the Senior Accountant role at X Business Services — help me get started')" style="margin-top:.5rem;font-size:13px;background:#085041;color:#9FE1CB;border:none;border-radius:var(--border-radius-md);padding:8px 20px;cursor:pointer">Yes, I want to apply ↗</button>
+  <button onclick="reset()" style="margin-top:.25rem;font-size:13px;color:var(--color-text-secondary);background:none;border:0.5px solid var(--color-border-tertiary);border-radius:var(--border-radius-md);padding:7px 18px;cursor:pointer">See cards again</button>
+</div>
+
+<script>
+const jobs = [
+  {
+    label: "The role in one line",
+    chips: [["BCom Accounting","hi"],["3–5 yrs exp","hi"],["SAIPA / SAICA","hi"],["Hybrid",""],["Client-facing",""]],
+    vibe: "You'll own a portfolio of clients — individuals, trusts, companies and CCs — and be the person they call when the numbers need to make sense. Not just a preparer. A trusted advisor.",
+    footer: "Compilation · Independent Review · AO Engagements"
+  },
+  {
+    label: "The day-to-day",
+    chips: [["CaseWare","hi"],["IFRS / IFRS for SMEs","hi"],["VAT · EMP · PAYE",""],["Management accounts",""],["Tax computations",""]],
+    vibe: "From drafting financials in CaseWare to filing VAT201s and EMP501s — you'll run the full cycle. You'll also review junior work, propose journals, and keep clients informed at every stage.",
+    footer: "Monthly · Annual · Statutory returns"
+  },
+  {
+    label: "The kind of person",
+    chips: [["Team lead","hi"],["Mentorship","hi"],["Client comms",""],["Digitisation mindset",""],["Travels when needed",""]],
+    vibe: "You enjoy mentoring juniors as much as closing your own files. You communicate clearly with clients and managers alike. And you're curious enough to spot where the practice can work smarter.",
+    footer: "Growth-minded · Detail-driven · People-first"
+  }
+];
+
+let current = 0;
+let cards = [];
+
+function buildStack() {
+  const stack = document.getElementById('stack');
+  stack.innerHTML = '';
+  cards = [];
+  jobs.slice(current, current + 3).forEach((job, i) => {
+    const el = createCard(job, i);
+    stack.appendChild(el);
+    cards.push(el);
+  });
+  updateCounter();
+}
+
+function createCard(job, stackPos) {
+  const el = document.createElement('div');
+  el.className = 'card ' + (['card-front','card-behind','card-behind2'][stackPos] || 'card-behind2');
+  el.innerHTML = `
+    <div class="verdict yes">Interested</div>
+    <div class="verdict nope">Pass</div>
+    <div class="co-row">
+      <div class="avatar">XBS</div>
+      <div>
+        <div class="role-title">Senior Accountant</div>
+        <div class="company-name">X Business Services · ${job.label}</div>
+      </div>
+    </div>
+    <div class="chips">${job.chips.map(([t,h])=>`<span class="chip${h?' chip-hi':''}">${t}</span>`).join('')}</div>
+    <div class="vibe">${job.vibe}</div>
+    <div class="card-footer"><span>${job.footer}</span><span class="dot-green"></span></div>
+  `;
+
+  let startX, startY, dx=0, dy=0, dragging=false;
+  function onStart(ex,ey){startX=ex;startY=ey;dragging=true;el.classList.add('dragging');}
+  function onMove(ex,ey){
+    if(!dragging)return;
+    dx=ex-startX;dy=ey-startY;
+    el.style.transform=`translate(${dx}px,${dy}px) rotate(${dx*0.07}deg)`;
+    el.querySelector('.verdict.yes').style.opacity=Math.max(0,Math.min(1,dx/80));
+    el.querySelector('.verdict.nope').style.opacity=Math.max(0,Math.min(1,-dx/80));
+  }
+  function onEnd(){
+    if(!dragging)return;
+    dragging=false;el.classList.remove('dragging');
+    if(dx>80)animateOut('right');
+    else if(dx<-80)animateOut('left');
+    else{el.style.transform='';el.querySelector('.verdict.yes').style.opacity=0;el.querySelector('.verdict.nope').style.opacity=0;}
+    dx=0;dy=0;
+  }
+  el.addEventListener('mousedown',e=>onStart(e.clientX,e.clientY));
+  window.addEventListener('mousemove',e=>{if(dragging)onMove(e.clientX,e.clientY);});
+  window.addEventListener('mouseup',onEnd);
+  el.addEventListener('touchstart',e=>onStart(e.touches[0].clientX,e.touches[0].clientY),{passive:true});
+  el.addEventListener('touchmove',e=>onMove(e.touches[0].clientX,e.touches[0].clientY),{passive:true});
+  el.addEventListener('touchend',onEnd);
+  el._job=job;
+  return el;
+}
+
+function animateOut(dir){
+  const el=cards[0]; if(!el)return;
+  el.style.transition='transform .32s ease';
+  el.style.transform=`translate(${dir==='right'?480:-480}px,20px) rotate(${dir==='right'?18:-18}deg)`;
+  setTimeout(()=>{
+    el.remove();cards.shift();current++;
+    if(dir==='right'){showMatch();}
+    else{promoteCards();updateCounter();if(current>=jobs.length)showDone();}
+  },310);
+}
+
+function promoteCards(){
+  cards.forEach((c,i)=>{ c.className='card '+(['card-front','card-behind','card-behind2'][i]||'card-behind2'); });
+}
+
+function swipe(dir){ if(cards[0])animateOut(dir); }
+
+function showMatch(){
+  document.getElementById('main-scene').style.display='none';
+  document.getElementById('match-screen').classList.add('show');
+}
+
+function continueCards(){
+  document.getElementById('match-screen').classList.remove('show');
+  if(current>=jobs.length){showDone();return;}
+  document.getElementById('main-scene').style.display='flex';
+  buildStack();
+}
+
+function showDone(){
+  document.getElementById('main-scene').style.display='none';
+  document.getElementById('done-screen').classList.add('show');
+}
+
+function reset(){
+  current=0;
+  document.getElementById('done-screen').classList.remove('show');
+  document.getElementById('match-screen').classList.remove('show');
+  document.getElementById('main-scene').style.display='flex';
+  buildStack();
+}
+
+function updateCounter(){
+  const rem=jobs.length-current;
+  document.getElementById('counter').textContent=rem>0?`${rem} card${rem>1?'s':''} · swipe to explore the role`:'';
+}
+
+buildStack();
+</script>
